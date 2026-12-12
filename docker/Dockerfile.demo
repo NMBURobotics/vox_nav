@@ -1,0 +1,67 @@
+## Replication image for vox_nav (IROS 2022, "Elevation State-Space: Surfel-Based
+## Navigation in Uneven Environments for Mobile Robots"), CPU only, ROS 2 Humble.
+##
+## The upstream docker/Dockerfile (Foxy + VNC + CUDA 11.4 + casadi/ACADO from git) is kept
+## untouched. This image builds only the packages the paper's planning comparison needs:
+##   vox_nav_msgs, vox_nav_utilities (ElevationStateSpace), vox_nav_map_server, vox_nav_planning
+## (no CUDA, no casadi/ACADO, no controllers / navigators).
+##
+## Build (from the repository root):
+##   docker build -f docker/Dockerfile.demo -t osrr/nmburobotics__vox_nav:demo .
+## Run the headless demo (state-space comparison on the bundled uneven_world.pcd map):
+##   docker run --rm --name osrr_voxnav -e ROS_DOMAIN_ID=203 osrr/nmburobotics__vox_nav:demo
+## Prints a per-planner table and finally "[demo] RESULT: PASS|FAIL".
+FROM ros:humble
+
+ENV DEBIAN_FRONTEND=noninteractive
+SHELL ["/bin/bash", "-c"]
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      python3-colcon-common-extensions \
+      ros-humble-pcl-ros ros-humble-pcl-conversions \
+      ros-humble-octomap ros-humble-octomap-msgs \
+      ros-humble-ompl libfcl-dev \
+      ros-humble-robot-localization ros-humble-rviz-default-plugins \
+      ros-humble-vision-msgs ros-humble-tf2-eigen ros-humble-tf2-geometry-msgs \
+      ros-humble-tf2-ros ros-humble-pluginlib ros-humble-trajectory-msgs \
+      ros-humble-visualization-msgs ros-humble-shape-msgs \
+      libopencv-dev libeigen3-dev python3-numpy libflann-dev liblz4-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /ws
+COPY vox_nav_msgs        src/vox_nav/vox_nav_msgs
+COPY vox_nav_utilities   src/vox_nav/vox_nav_utilities
+COPY vox_nav_map_server  src/vox_nav/vox_nav_map_server
+COPY vox_nav_planning    src/vox_nav/vox_nav_planning
+COPY vox_nav_bringup/maps /ws/maps
+
+# ros-humble-ompl (1.7) is built without FLANN, but vox_nav_planning's native planners
+# (CostTrustKinoPlanner, ...) include NearestNeighborsFLANN.h (header-only). Upstream built OMPL
+# from source; here we just flip the OMPL_HAVE_FLANN switch and provide libflann-dev.
+RUN H=/opt/ros/humble/include/ompl-1.7/ompl/config.h && grep -n FLANN $H; \
+    sed -i -E 's@^#define OMPL_HAVE_FLANN.*@#define OMPL_HAVE_FLANN 1@; s@^/\* *#undef OMPL_HAVE_FLANN *\*/@#define OMPL_HAVE_FLANN 1@' $H && \
+    grep -n FLANN $H
+
+# vox_nav stores map/surfel octomap nodes with log-odds 0 (probability 0.5). Under Ubuntu 20.04's
+# FCL 0.5 (the paper-era Foxy setup) such nodes are "occupied"; FCL >= 0.6 (Jammy: 0.7) sets
+# free_threshold_log_odds = 0, so they become "free" and are ignored by collision checking: the
+# whole terrain becomes transparent and ElevationPlanner never finds a valid (surfel-supported)
+# state. Restore the FCL 0.5 semantics (nothing is "free" by threshold) in the header-only
+# octree code that vox_nav compiles in.
+RUN F=/usr/include/fcl/geometry/octree/octree-inl.h && \
+    sed -i -E 's@free_threshold_log_odds = 0(\.0)?;@free_threshold_log_odds = -1e9;@' $F && \
+    grep -n "free_threshold_log_odds =" $F
+
+ARG JOBS=3
+# packages link "-lompl" by bare name; ros-humble-ompl lives in /opt/ros/humble/lib
+# (upstream Dockerfile copied libompl.so to /usr/local/lib for the same reason)
+ENV LIBRARY_PATH=/opt/ros/humble/lib:/opt/ros/humble/lib/x86_64-linux-gnu
+RUN source /opt/ros/humble/setup.bash && \
+    MAKEFLAGS=-j${JOBS} colcon build --parallel-workers ${JOBS} \
+      --packages-up-to vox_nav_planning vox_nav_map_server \
+      --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+    && rm -rf build log
+
+COPY docker/demo /ws/demo
+RUN chmod +x /ws/demo/*.bash
+CMD ["/ws/demo/run_demo.bash"]
