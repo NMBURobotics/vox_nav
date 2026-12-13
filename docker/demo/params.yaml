@@ -1,0 +1,77 @@
+# Demo parameters (derived from vox_nav_bringup/params/vox_nav_uneven_world_params.yaml).
+# planner_plugin is overridden per run by run_demo.bash.
+vox_nav_planner_server_rclcpp_node:
+  ros__parameters:
+    planner_plugin: "ElevationPlanner"
+    expected_planner_frequency: 1.0
+    planner_name: "PRMstar"
+    planner_timeout: 5.0
+    interpolation_parameter: 25
+    octomap_voxel_size: 0.4
+    robot_body_dimens:
+      x: 1.2
+      y: 1.2
+      z: 0.8
+    robot_mesh_path: ""
+    publish_segment_ids: false
+    SE2Planner:
+      plugin: "vox_nav_planning::SE2Planner"
+      se2_space: "SE2"
+      z_elevation: 1.5
+      rho: 2.5
+      state_space_boundries:
+        minx: -50.0
+        maxx: 50.0
+        miny: -50.0
+        maxy: 50.0
+        minyaw: -3.14
+        maxyaw: 3.14
+    SE3Planner:
+      plugin: "vox_nav_planning::SE3Planner"
+      state_space_boundries:
+        minx: -50.0
+        maxx: 50.0
+        miny: -50.0
+        maxy: 50.0
+        minz: -2.0
+        maxz: 18.0
+    ElevationPlanner:
+      plugin: "vox_nav_planning::ElevationPlanner"
+      se2_space: "SE2"
+      rho: 2.0
+      state_space_boundries:
+        minx: -50.0
+        maxx: 50.0
+        miny: -50.0
+        maxy: 50.0
+        minz: -2.0
+        maxz: 18.0
+
+vox_nav_map_server_rclcpp_node:
+  ros__parameters:
+    pcd_map_filename: /ws/maps/uneven_world.pcd
+    pcd_map_downsample_voxel_size: 0.10
+    pcd_map_transform:
+      translation: {x: 0.0, y: 0.0, z: 0.0}
+      rotation: {r: 0.0, p: 0.0, y: 0.0}
+    apply_filters: False
+    remove_outlier_mean_K: 50
+    remove_outlier_stddev_threshold: 0.1
+    remove_outlier_radius_search: 0.1
+    remove_outlier_min_neighbors_in_radius: 1
+    uniform_sample_radius: 0.2
+    surfel_radius: 0.6
+    max_allowed_tilt: 0.6
+    max_allowed_point_deviation: 0.20
+    max_allowed_energy_gap: 0.2
+    node_elevation_distance: 1.8
+    plane_fit_threshold: 0.1
+    robot_mass: 0.1
+    average_speed: 1.0
+    cost_critic_weights: [0.45, 0.45, 0.1]
+    octomap_voxel_size: 0.4
+    octomap_publish_frequency: 1
+    publish_octomap_visuals: false
+    octomap_point_cloud_publish_topic: "vox_nav/map_server/octomap_pointcloud"
+    octomap_markers_publish_topic: "vox_nav/map_server/octomap_markers"
+    map_frame_id: "map"
